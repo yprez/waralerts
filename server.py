@@ -198,6 +198,21 @@ def api_areas():
     return jsonify(areas)
 
 
+@app.route('/api/cities')
+def api_cities():
+    """Return cities grouped by area from lamas data."""
+    grouped: Dict[str, List[str]] = {}
+    for details in lamas.values():
+        area = details.get('area', '')
+        if area and area != 'ישראל':
+            original = details.get('original_name', '')
+            if original:
+                grouped.setdefault(area, []).append(original)
+    for area in grouped:
+        grouped[area].sort()
+    return jsonify(grouped)
+
+
 def _extract_region(city: str) -> str:
     """Extract region from city string like 'CityName [Region]'."""
     if '[' in city and ']' in city:
