@@ -96,9 +96,10 @@ def _load_lamas(path: str) -> Dict[str, Dict[str, Any]]:
 
 
 def _enrich_cities(cities_raw: List[str], lamas: Dict) -> tuple:
-    """Look up cities in lamas data. Returns (enriched_list, regions_set)."""
+    """Look up cities in lamas data. Returns (enriched_list, regions_set, coords_list)."""
     enriched = []
     regions: Set[str] = set()
+    coords = []
     for city in sorted(cities_raw):
         std = _standardize(city)
         details = lamas.get(std, {})
@@ -108,7 +109,10 @@ def _enrich_cities(cities_raw: List[str], lamas: Dict) -> tuple:
             enriched.append(f'{city} [{area}]')
         else:
             enriched.append(city)
-    return enriched, regions
+        lat, lng = details.get('lat'), details.get('long')
+        if lat is not None and lng is not None:
+            coords.append({'name': city, 'area': area, 'lat': lat, 'lng': lng})
+    return enriched, regions, coords
 
 
 def _filter_cities(cities_raw: List[str], watch_list: List[str], lamas: Dict) -> List[str]:
@@ -207,7 +211,7 @@ def pretty_print(alert: Dict[str, Any], lamas: Dict) -> None:
     print(f'{cat_emoji} [{_now_il()}] ALERT id={alert_id} cat={cat} ({cat_name})')
     print(f'  Title: {title}')
     if cities_raw:
-        enriched, regions = _enrich_cities(cities_raw, lamas)
+        enriched, regions, _ = _enrich_cities(cities_raw, lamas)
         print(f'  Cities:   {", ".join(enriched)}')
         if regions:
             print(f'  Regions:  {", ".join(sorted(regions))}')
@@ -231,7 +235,7 @@ def flush_window(
     """Print and persist the accumulated alert window."""
     cat_name, cat_emoji = _cat_info(cat)
     duration = extract_duration_minutes(desc)
-    enriched, regions = _enrich_cities(list(cities), lamas)
+    enriched, regions, _ = _enrich_cities(list(cities), lamas)
 
     print(f'{cat_emoji} [{_now_il()}] ALERT id={alert_id} cat={cat} ({cat_name})')
     print(f'  Title:    {title}')
@@ -459,7 +463,7 @@ def main() -> None:
                     if args.csv or args.state:
                         cat_name, _ = _cat_info(cat)
                         duration = extract_duration_minutes(alert.get('desc', ''))
-                        _, regions = _enrich_cities(cities_raw, lamas)
+                        _, regions, _ = _enrich_cities(cities_raw, lamas)
                         row = {
                             'timestamp': _now_il(),
                             'alert_id': alert_id,

@@ -25,7 +25,7 @@ from alerts import (
 
 LAMAS_PATH = Path(__file__).parent / 'vendor/RedAlert/apps/red_alerts_israel/lamas_data.json'
 ALERT_LOG_PATH = Path(__file__).parent / 'alert_log.json'
-POLL_INTERVAL = 10.0
+POLL_INTERVAL = 2.0
 KEEPALIVE_INTERVAL = 15
 ALERT_DISPLAY_MINUTES = 15
 TZ = ZoneInfo('Asia/Jerusalem')
@@ -107,7 +107,7 @@ def _build_alert_payload(alert: Dict[str, Any]) -> Dict[str, Any]:
         int(cat) if str(cat).isdigit() else -1,
         ('Unknown', '\u2757'),
     )
-    enriched, regions = _enrich_cities(cities_raw, lamas)
+    enriched, regions, coords = _enrich_cities(cities_raw, lamas)
     duration = extract_duration_minutes(alert.get('desc', ''))
 
     return {
@@ -119,6 +119,7 @@ def _build_alert_payload(alert: Dict[str, Any]) -> Dict[str, Any]:
         'desc': alert.get('desc', ''),
         'cities': enriched,
         'regions': sorted(regions),
+        'coords': coords,
         'duration_min': duration,
         'timestamp': _now_il(),
     }
@@ -134,7 +135,7 @@ def _build_history_entry(e: Dict[str, Any]) -> Dict[str, Any]:
     std = _standardize(city_raw)
     details = lamas.get(std, {})
     area = details.get('area', '')
-    return {
+    entry = {
         'alertDate': e.get('alertDate', ''),
         'cat': str(cat),
         'cat_name': cat_name,
@@ -143,6 +144,11 @@ def _build_history_entry(e: Dict[str, Any]) -> Dict[str, Any]:
         'city': f'{city_raw} [{area}]' if area else city_raw,
         'region': area,
     }
+    lat, lng = details.get('lat'), details.get('long')
+    if lat is not None and lng is not None:
+        entry['lat'] = lat
+        entry['lng'] = lng
+    return entry
 
 
 def _build_history_payload(entries: list) -> list:
@@ -220,24 +226,54 @@ def _extract_region(city: str) -> str:
     return ''
 
 
+def _normalize_date(date_str: str) -> str:
+    """Normalize date strings for consistent sorting.
+
+    Oref uses 'YYYY-MM-DD HH:MM:SS', log uses ISO 8601.
+    Convert both to a comparable ISO-like format.
+    """
+    if not date_str:
+        return ''
+    if 'T' not in date_str and ' ' in date_str:
+        return date_str.replace(' ', 'T', 1)
+    return date_str
+
+
 def _log_to_history_rows() -> list:
-    """Convert alert log entries to per-city history rows."""
+    """Convert alert log entries to per-city history rows, deduped.
+
+    Multiple poller snapshots for the same wave produce duplicate
+    per-city entries.  Keep only the first occurrence of each city
+    (the earliest timestamp) to avoid flooding the history list.
+    """
     with _alert_log_lock:
         log_copy = list(_alert_log)
-    return [
-        {
-            'alertDate': entry.get('received_at', entry.get('timestamp', '')),
+
+    seen: set = set()
+    rows: list = []
+    for entry in log_copy:
+        date = entry.get('received_at', entry.get('timestamp', ''))
+        base = {
+            'alertDate': date,
             'cat': entry.get('cat', ''),
             'cat_name': entry.get('cat_name', ''),
             'cat_emoji': entry.get('cat_emoji', ''),
             'title': entry.get('title', ''),
-            'city': city,
-            'region': _extract_region(city),
-            '_alert_id': entry.get('id', ''),
         }
-        for entry in log_copy
-        for city in entry.get('cities', [])
-    ]
+        for city in entry.get('cities', []):
+            if city in seen:
+                continue
+            seen.add(city)
+            row = dict(base)
+            row['city'] = city
+            row['region'] = _extract_region(city)
+            std = _standardize(city.split(' [')[0] if ' [' in city else city)
+            details = lamas.get(std, {})
+            if details.get('lat') is not None and details.get('long') is not None:
+                row['lat'] = details['lat']
+                row['lng'] = details['long']
+            rows.append(row)
+    return rows
 
 
 @app.route('/api/history')
@@ -247,22 +283,23 @@ def api_history():
     except requests.RequestException:
         oref_entries = []
 
-    oref_rows = _build_history_payload(oref_entries)
     log_rows = _log_to_history_rows()
 
-    # Dedup: collect alert IDs present in oref history
-    oref_ids = {str(e.get('id', '')) for e in oref_entries if e.get('id')}
+    # Log is primary source.  Use oref only for the period before
+    # the log started so we don't duplicate what the poller captured.
+    oref_rows = _build_history_payload(oref_entries)
+    if log_rows:
+        earliest_log = min(r.get('alertDate', '') for r in log_rows)
+        oref_rows = [
+            r for r in oref_rows
+            if _normalize_date(r.get('alertDate', '')) < earliest_log
+        ]
 
-    # Add log rows whose alert ID isn't already in oref
-    oref_rows.extend(
-        {k: v for k, v in row.items() if k != '_alert_id'}
-        for row in log_rows
-        if row.get('_alert_id', '') not in oref_ids
+    combined = log_rows + oref_rows
+    combined.sort(
+        key=lambda r: _normalize_date(r.get('alertDate', '')), reverse=True,
     )
-
-    # Sort by date descending
-    oref_rows.sort(key=lambda r: r.get('alertDate', ''), reverse=True)
-    return jsonify(oref_rows)
+    return jsonify(combined)
 
 
 @app.route('/api/current')

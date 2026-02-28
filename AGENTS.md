@@ -111,7 +111,7 @@ The history endpoint returns a flat list with keys: `alertDate`, `title`, `data`
 
 ### Web dashboard components
 
-- **server.py** -- Flask app. Background thread polls oref API every 10s. SSE endpoint (`/stream`) broadcasts to connected browsers. API routes: `/api/areas`, `/api/cities`, `/api/history`, `/api/current`. Imports shared logic from `alerts.py`. Persists alerts to `alert_log.json` and keeps the current alert displayed for 15 minutes
+- **server.py** -- Flask app. Background thread polls oref API every 2s. SSE endpoint (`/stream`) broadcasts to connected browsers. API routes: `/api/areas`, `/api/cities`, `/api/history`, `/api/current`. Imports shared logic from `alerts.py`. Persists alerts to `alert_log.json` and keeps the current alert displayed for 15 minutes
 - **templates/index.html** -- single-page dashboard with inline CSS + JS
   - SSE via `EventSource` for live updates
   - Area filter (31 regions, client-side, persisted in localStorage)
