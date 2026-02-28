@@ -4,8 +4,10 @@ import json
 import queue
 import threading
 import time
+from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
+from zoneinfo import ZoneInfo
 
 import requests
 from flask import Flask, Response, jsonify, render_template
@@ -22,8 +24,11 @@ from alerts import (
 )
 
 LAMAS_PATH = Path(__file__).parent / 'vendor/RedAlert/apps/red_alerts_israel/lamas_data.json'
+ALERT_LOG_PATH = Path(__file__).parent / 'alert_log.json'
 POLL_INTERVAL = 10.0
 KEEPALIVE_INTERVAL = 15
+ALERT_DISPLAY_MINUTES = 15
+TZ = ZoneInfo('Asia/Jerusalem')
 
 app = Flask(__name__)
 app.config['TEMPLATES_AUTO_RELOAD'] = True
@@ -35,6 +40,46 @@ _subscribers: list = []
 _subscribers_lock = threading.Lock()
 _last_alert_id: Optional[str] = None
 _current_alert: Optional[Dict[str, Any]] = None
+
+# --- Alert log (persistence) ---
+
+_alert_log: List[Dict[str, Any]] = []
+_alert_log_lock = threading.Lock()
+
+
+def _now_iso() -> str:
+    return datetime.now(TZ).isoformat()
+
+
+def _load_alert_log() -> List[Dict[str, Any]]:
+    if ALERT_LOG_PATH.exists():
+        try:
+            with open(ALERT_LOG_PATH, encoding='utf-8') as f:
+                return json.load(f)
+        except (json.JSONDecodeError, OSError):
+            return []
+    return []
+
+
+def _save_alert_log() -> None:
+    cutoff = (datetime.now(TZ) - timedelta(hours=24)).isoformat()
+    with _alert_log_lock:
+        _alert_log[:] = [a for a in _alert_log if a.get('received_at', '') > cutoff]
+        with open(ALERT_LOG_PATH, 'w', encoding='utf-8') as f:
+            json.dump(_alert_log, f, ensure_ascii=False)
+
+
+def _alert_within_minutes(minutes: int) -> bool:
+    """Check if the most recent logged alert is within N minutes."""
+    with _alert_log_lock:
+        if not _alert_log:
+            return False
+        last = _alert_log[-1]
+    try:
+        received = datetime.fromisoformat(last['received_at'])
+        return datetime.now(TZ) - received < timedelta(minutes=minutes)
+    except (KeyError, ValueError):
+        return False
 
 
 def _broadcast(event_type: str, data: Dict[str, Any]) -> None:
@@ -79,29 +124,29 @@ def _build_alert_payload(alert: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _build_history_entry(e: Dict[str, Any]) -> Dict[str, Any]:
+    cat = e.get('cat', e.get('category', 0))
+    city_raw = e.get('data', '')
+    cat_name, cat_emoji = CATEGORIES.get(
+        int(cat) if str(cat).isdigit() else -1,
+        ('Unknown', '\u2757'),
+    )
+    std = _standardize(city_raw)
+    details = lamas.get(std, {})
+    area = details.get('area', '')
+    return {
+        'alertDate': e.get('alertDate', ''),
+        'cat': str(cat),
+        'cat_name': cat_name,
+        'cat_emoji': cat_emoji,
+        'title': e.get('title', ''),
+        'city': f'{city_raw} [{area}]' if area else city_raw,
+        'region': area,
+    }
+
+
 def _build_history_payload(entries: list) -> list:
-    result = []
-    for e in entries:
-        cat = e.get('cat', e.get('category', 0))
-        city_raw = e.get('data', '')
-        cat_name, cat_emoji = CATEGORIES.get(
-            int(cat) if str(cat).isdigit() else -1,
-            ('Unknown', '\u2757'),
-        )
-        std = _standardize(city_raw)
-        details = lamas.get(std, {})
-        area = details.get('area', '')
-        city_display = f'{city_raw} [{area}]' if area else city_raw
-        result.append({
-            'alertDate': e.get('alertDate', ''),
-            'cat': str(cat),
-            'cat_name': cat_name,
-            'cat_emoji': cat_emoji,
-            'title': e.get('title', ''),
-            'city': city_display,
-            'region': area,
-        })
-    return result
+    return [_build_history_entry(e) for e in entries]
 
 
 # --- Background poller ---
@@ -117,11 +162,18 @@ def _poller() -> None:
         alert_id = str(alert.get('id', '')) if alert else None
 
         if alert_id != _last_alert_id:
-            _last_alert_id = alert_id
-            _current_alert = alert
             if alert:
-                _broadcast('alert', _build_alert_payload(alert))
-            else:
+                _last_alert_id = alert_id
+                _current_alert = alert
+                payload = _build_alert_payload(alert)
+                payload['received_at'] = _now_iso()
+                with _alert_log_lock:
+                    _alert_log.append(payload)
+                _save_alert_log()
+                _broadcast('alert', payload)
+            elif not _alert_within_minutes(ALERT_DISPLAY_MINUTES):
+                _last_alert_id = alert_id
+                _current_alert = None
                 _broadcast('clear', {'timestamp': _now_il()})
 
         time.sleep(POLL_INTERVAL)
@@ -146,18 +198,64 @@ def api_areas():
     return jsonify(areas)
 
 
+def _extract_region(city: str) -> str:
+    """Extract region from city string like 'CityName [Region]'."""
+    if '[' in city and ']' in city:
+        return city[city.rindex('[') + 1:city.rindex(']')]
+    return ''
+
+
+def _log_to_history_rows() -> list:
+    """Convert alert log entries to per-city history rows."""
+    with _alert_log_lock:
+        log_copy = list(_alert_log)
+    return [
+        {
+            'alertDate': entry.get('received_at', entry.get('timestamp', '')),
+            'cat': entry.get('cat', ''),
+            'cat_name': entry.get('cat_name', ''),
+            'cat_emoji': entry.get('cat_emoji', ''),
+            'title': entry.get('title', ''),
+            'city': city,
+            'region': _extract_region(city),
+            '_alert_id': entry.get('id', ''),
+        }
+        for entry in log_copy
+        for city in entry.get('cities', [])
+    ]
+
+
 @app.route('/api/history')
 def api_history():
     try:
-        entries = fetch_history()
-    except requests.RequestException as e:
-        return jsonify({'error': str(e)}), 502
-    return jsonify(_build_history_payload(entries))
+        oref_entries = fetch_history()
+    except requests.RequestException:
+        oref_entries = []
+
+    oref_rows = _build_history_payload(oref_entries)
+    log_rows = _log_to_history_rows()
+
+    # Dedup: collect alert IDs present in oref history
+    oref_ids = {str(e.get('id', '')) for e in oref_entries if e.get('id')}
+
+    # Add log rows whose alert ID isn't already in oref
+    oref_rows.extend(
+        {k: v for k, v in row.items() if k != '_alert_id'}
+        for row in log_rows
+        if row.get('_alert_id', '') not in oref_ids
+    )
+
+    # Sort by date descending
+    oref_rows.sort(key=lambda r: r.get('alertDate', ''), reverse=True)
+    return jsonify(oref_rows)
 
 
 @app.route('/api/current')
 def api_current():
     if _current_alert:
+        # Log entries are already built payloads (have received_at)
+        if 'received_at' in _current_alert:
+            return jsonify(_current_alert)
         return jsonify(_build_alert_payload(_current_alert))
     return jsonify(None)
 
@@ -198,6 +296,16 @@ if __name__ == '__main__':
     if LAMAS_PATH.exists():
         lamas.update(_load_lamas(str(LAMAS_PATH)))
         print(f'Loaded {len(lamas)} cities from lamas data')
+
+    _alert_log.extend(_load_alert_log())
+    if _alert_log:
+        print(f'Loaded {len(_alert_log)} alerts from log')
+        if _alert_within_minutes(ALERT_DISPLAY_MINUTES):
+            last = _alert_log[-1]
+            _last_alert_id = last.get('id')
+            _current_alert = last
+            print(f'Restored active alert: {last.get("cat_name")} ({last.get("id")})')
+
     _start_poller()
     print('Starting dashboard at http://localhost:5004')
     app.run(host='127.0.0.1', port=5004, debug=False, threaded=True)
