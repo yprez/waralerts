@@ -68,6 +68,7 @@ waralerts/
 ├── vendor/RedAlert/             # Reference project (git submodule)
 │   └── apps/red_alerts_israel/
 │       └── lamas_data.json      # City geodata: name -> area + lat/long (1453 cities)
+├── alert_log.json               # Persisted alert log (auto-managed, last 24h)
 ├── pyproject.toml               # uv project config
 ├── AGENTS.md
 └── CLAUDE.md                    # Symlink -> AGENTS.md
@@ -97,6 +98,7 @@ The history endpoint returns a flat list with keys: `alertDate`, `title`, `data`
 | 5 | Tsunami |
 | 6 | Hostile aircraft |
 | 7 | Hostile infiltration |
+| 10 | Update |
 | 13 | Pre-alert update |
 
 ### CLI components
@@ -109,10 +111,11 @@ The history endpoint returns a flat list with keys: `alertDate`, `title`, `data`
 
 ### Web dashboard components
 
-- **server.py** -- Flask app. Background thread polls oref API every 2s. SSE endpoint (`/stream`) broadcasts to connected browsers. API routes: `/api/history`, `/api/current`, `/api/areas`. Imports shared logic from `alerts.py`
+- **server.py** -- Flask app. Background thread polls oref API every 10s. SSE endpoint (`/stream`) broadcasts to connected browsers. API routes: `/api/areas`, `/api/cities`, `/api/history`, `/api/current`. Imports shared logic from `alerts.py`. Persists alerts to `alert_log.json` and keeps the current alert displayed for 15 minutes
 - **templates/index.html** -- single-page dashboard with inline CSS + JS
   - SSE via `EventSource` for live updates
   - Area filter (31 regions, client-side, persisted in localStorage)
+  - City filter (searchable, scoped to selected areas, persisted in localStorage)
   - Sound alerts via Web Audio API (mute toggle)
   - Dark/light theme toggle (localStorage)
   - Category color coding, glass morphism cards, pulse animation
