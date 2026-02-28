@@ -65,9 +65,8 @@ waralerts/
 ├── server.py                    # Flask web dashboard with SSE
 ├── templates/
 │   └── index.html               # Dashboard (inline CSS + JS)
-├── vendor/RedAlert/             # Reference project (git submodule)
-│   └── apps/red_alerts_israel/
-│       └── lamas_data.json      # City geodata: name -> area + lat/long (1453 cities)
+├── data/
+│   └── cities.json              # City geodata: name -> area + lat/long (1453 cities)
 ├── alert_log.json               # Persisted alert log (auto-managed, last 24h)
 ├── pyproject.toml               # uv project config
 ├── AGENTS.md
@@ -103,7 +102,7 @@ The history endpoint returns a flat list with keys: `alertDate`, `title`, `data`
 
 ### CLI components
 
-- **Lamas geodata** -- loads `vendor/RedAlert/.../lamas_data.json` at startup. Maps city names to regions and coordinates
+- **Lamas geodata** -- loads `data/cities.json` at startup. Maps city names to regions and coordinates. Originally sourced from the [RedAlert](https://github.com/idodov/RedAlert) project
 - **Duration parsing** -- regex extracts shelter time in minutes from Hebrew `desc` field
 - **Alert windowing** -- `--window N` groups rapid-fire alerts within N seconds
 - **City filtering** -- `--cities` does substring matching against city names and region names

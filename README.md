@@ -35,4 +35,4 @@ Features:
 
 ## Data source
 
-Uses the undocumented Pikud HaOref alert API. City geodata from the [RedAlert](https://github.com/AcidOP/RedAlert) project (vendored as a submodule).
+Uses the undocumented Pikud HaOref alert API. City geodata originally sourced from the [RedAlert](https://github.com/idodov/RedAlert) project.

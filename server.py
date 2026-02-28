@@ -23,7 +23,7 @@ from alerts import (
     fetch_history,
 )
 
-LAMAS_PATH = Path(__file__).parent / 'vendor/RedAlert/apps/red_alerts_israel/lamas_data.json'
+LAMAS_PATH = Path(__file__).parent / 'data/cities.json'
 ALERT_LOG_PATH = Path(__file__).parent / 'alert_log.json'
 POLL_INTERVAL = 2.0
 KEEPALIVE_INTERVAL = 15

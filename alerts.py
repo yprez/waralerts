@@ -356,7 +356,7 @@ def main() -> None:
     args = parser.parse_args()
 
     # Load lamas geodata
-    lamas_path = Path(__file__).parent / 'vendor/RedAlert/apps/red_alerts_israel/lamas_data.json'
+    lamas_path = Path(__file__).parent / 'data/cities.json'
     lamas: Dict[str, Any] = {}
     if lamas_path.exists():
         lamas = _load_lamas(str(lamas_path))
