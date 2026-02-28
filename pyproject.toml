@@ -1,0 +1,9 @@
+[project]
+name = "waralerts"
+version = "0.1.0"
+description = "Pikud HaOref live alert tracker"
+requires-python = ">=3.11"
+dependencies = [
+    "requests>=2.32",
+    "flask>=3.1",
+]

@@ -1,82 +1,47 @@
 # War Alerts
 
-CLI tool for tracking Pikud HaOref (Israel Home Front Command) live alerts.
+Pikud HaOref (Israel Home Front Command) live alert tracker -- CLI tool and web dashboard.
+
+> **Note:** `CLAUDE.md` is a symlink to this file (`AGENTS.md`). Edit `AGENTS.md` directly.
+
+## Critical rules
+
+**NEVER add AI attribution.** No "Generated with Claude", no "Co-Authored-By", no emojis in commits.
+
+**NEVER start the server.** The user runs `uv run python server.py` manually. Do not start, stop, or restart it.
 
 ---
 
-## What is this
+## General guidelines
 
-A Python CLI that polls the official Pikud HaOref API for real-time missile alerts, hostile aircraft intrusions, earthquakes, and other civil defense warnings. Outputs enriched alerts with category names, region mapping, and shelter duration.
+- When suggesting changes to a file, prefer breaking them into smaller chunks
+- Never tell the user "you're absolutely right" or similar affirmations. Assume the user might be wrong and double-check their assumptions before proceeding
+- Act autonomously on reversible changes; ask before changing CLI interface, API parsing logic, or persistence format
+- **Explicit assumptions:** State assumptions clearly before proceeding. If requirements are ambiguous, ask targeted questions rather than guessing
+- **No silent failures:** Surface errors explicitly. Never skip or ignore runtime exceptions. Fix all issues before finishing
 
----
+## Development commands
 
-## Quick start
-
+### Setup
 ```bash
-# Live polling (every 2s)
-python3 alerts.py
-
-# Single check
-python3 alerts.py --once -v
-
-# Last 24h history
-python3 alerts.py --history
-
-# With alert windowing and CSV logging
-python3 alerts.py --window 120 --csv alerts.csv --state state.json -v
+uv sync                                        # Install dependencies
 ```
 
----
-
-## Project structure
-
-```
-waralerts/
-├── alerts.py                              # Main script (single file)
-├── vendor/RedAlert/                       # Reference project (git clone)
-│   └── apps/red_alerts_israel/
-│       ├── red_alerts_israel.py           # Their HA integration (reference only)
-│       ├── lamas_data.json                # City geodata: name -> area + lat/long
-│       └── lamas.json                     # Additional data
-├── AGENTS.md                              # This file
-└── CLAUDE.md                              # Symlink to AGENTS.md
+### CLI
+```bash
+uv run python alerts.py                        # Live polling (every 2s)
+uv run python alerts.py --once -v              # Single check, verbose
+uv run python alerts.py --history              # Last 24h from API
+uv run python alerts.py --cities ירושלים        # Filter to Jerusalem area
+uv run python alerts.py --window 120 --csv alerts.csv --state state.json -v
 ```
 
----
+### Web dashboard
+```bash
+uv run python server.py                        # http://localhost:5004
+```
 
-## API endpoints
-
-| Endpoint | Purpose |
-|----------|---------|
-| `oref.org.il/WarningMessages/alert/alerts.json` | Live alerts (polled) |
-| `oref.org.il/WarningMessages/alert/History/AlertsHistory.json` | Last 24h history |
-
-Both are undocumented. Responses may include UTF-8 BOM, empty bodies, or non-JSON strings. The code handles all these cases defensively.
-
-The live endpoint returns a single dict (or list of dicts) with keys: `id`, `cat`, `title`, `data` (list of city names), `desc`.
-
-The history endpoint returns a flat list where each entry is one city per alert, with keys: `alertDate`, `title`, `data` (single city name), `category` (not `cat`).
-
----
-
-## Alert categories
-
-| cat | Type | Emoji |
-|-----|------|-------|
-| 1 | Rockets | rocket |
-| 2 | Home alert | warning |
-| 3 | Earthquake | globe |
-| 4 | Chemical/Radiological | radioactive |
-| 5 | Tsunami | wave |
-| 6 | Hostile aircraft | plane |
-| 7 | Hostile infiltration | skull |
-| 13 | Pre-alert update | ogre |
-
-Source: [RedAlert](https://github.com/idodov/RedAlert)
-
----
-
-## CLI arguments
+### CLI arguments
 
 | Flag | Default | Description |
 |------|---------|-------------|
@@ -89,33 +54,89 @@ Source: [RedAlert](https://github.com/idodov/RedAlert)
 | `--window` | 0 | Accumulation window in seconds (0=disabled) |
 | `--csv` | none | Append alerts to CSV file |
 | `--state` | none | JSON state file for crash recovery |
+| `--cities` | all | Filter to matching city/region names (substring) |
 
----
+## Architecture
 
-## Key features
+### Project structure
+```
+waralerts/
+├── alerts.py                    # CLI tool and shared logic
+├── server.py                    # Flask web dashboard with SSE
+├── templates/
+│   └── index.html               # Dashboard (inline CSS + JS)
+├── vendor/RedAlert/             # Reference project (git submodule)
+│   └── apps/red_alerts_israel/
+│       └── lamas_data.json      # City geodata: name -> area + lat/long (1453 cities)
+├── pyproject.toml               # uv project config
+├── AGENTS.md
+└── CLAUDE.md                    # Symlink -> AGENTS.md
+```
 
-**Lamas geodata:** City names from alerts are matched against `vendor/RedAlert/apps/red_alerts_israel/lamas_data.json` (1453 cities) to resolve region names and coordinates. City name standardization strips parens/quotes for matching, with special-case handling for names like `ג'ת`.
+### Oref API endpoints
 
-**Duration parsing:** Hebrew `desc` field is parsed for shelter time using regex (`(\d+)\s+(דקות|דקה)`).
+| Endpoint | Purpose |
+|----------|---------|
+| `oref.org.il/WarningMessages/alert/alerts.json` | Live alerts (polled) |
+| `oref.org.il/WarningMessages/alert/History/AlertsHistory.json` | Last 24h history |
 
-**Alert windowing:** With `--window N`, rapid-fire alerts with the same ID are grouped within an N-second window. All affected cities accumulate. The summary is printed when the window expires or a new alert ID appears. Ctrl-C flushes any open window.
+Both are undocumented. Responses may include UTF-8 BOM, empty bodies, or non-JSON strings. The code handles all cases defensively.
 
-**CSV persistence:** Each flushed alert (or single alert without windowing) appends a row with: timestamp, alert_id, cat, cat_name, title, cities, regions, duration_min, desc.
+The live endpoint returns a dict with keys: `id`, `cat`, `title`, `data` (list of city names), `desc`.
 
-**State recovery:** The `--state` file stores the last alert ID. On restart, this prevents re-emitting the same alert.
+The history endpoint returns a flat list with keys: `alertDate`, `title`, `data` (single city), `category` (not `cat`).
 
----
+### Alert categories
 
-## Dependencies
+| cat | Type |
+|-----|------|
+| 1 | Rockets |
+| 2 | Home alert |
+| 3 | Earthquake |
+| 4 | Chemical/Radiological |
+| 5 | Tsunami |
+| 6 | Hostile aircraft |
+| 7 | Hostile infiltration |
+| 13 | Pre-alert update |
 
-- Python 3.9+ (for `zoneinfo`)
-- `requests`
+### CLI components
 
----
+- **Lamas geodata** -- loads `vendor/RedAlert/.../lamas_data.json` at startup. Maps city names to regions and coordinates
+- **Duration parsing** -- regex extracts shelter time in minutes from Hebrew `desc` field
+- **Alert windowing** -- `--window N` groups rapid-fire alerts within N seconds
+- **City filtering** -- `--cities` does substring matching against city names and region names
+- **Persistence** -- CSV appends one row per alert event. JSON state file enables dedup across restarts
 
-## Conventions
+### Web dashboard components
 
-- Single-file script, no package structure
+- **server.py** -- Flask app. Background thread polls oref API every 2s. SSE endpoint (`/stream`) broadcasts to connected browsers. API routes: `/api/history`, `/api/current`, `/api/areas`. Imports shared logic from `alerts.py`
+- **templates/index.html** -- single-page dashboard with inline CSS + JS
+  - SSE via `EventSource` for live updates
+  - Area filter (31 regions, client-side, persisted in localStorage)
+  - Sound alerts via Web Audio API (mute toggle)
+  - Dark/light theme toggle (localStorage)
+  - Category color coding, glass morphism cards, pulse animation
+  - CSS cascade layers, BEM naming, design tokens as custom properties
+
+## Code practices
+
 - All times displayed in Israel timezone (`Asia/Jerusalem`)
 - Hebrew text preserved as-is from the API
-- Vendor code in `vendor/` is reference only, not imported
+- Vendor code in `vendor/` is reference only, read for data files
+- `alerts.py` is both a standalone CLI and the import source for `server.py`
+- Frontend: IIFE strict mode, data attributes for JS hooks, no innerHTML with dynamic content, ARIA state updates
+- CSS: `@layer reset, base, components, utilities`, logical properties, mobile-first
+- Dependencies managed with uv (`pyproject.toml` + `uv.lock`)
+
+## Git standards
+
+- Review changes with `git status` and `git diff` before staging
+- Write concise, descriptive commit messages
+- Commit after every small step, don't batch changes
+- Never add AI attribution or co-authorship markers to commits
+
+## Documentation standards
+
+- Never include line numbers in documentation
+- Reference files by path only
+- Use sentence case in headings

@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alert Dashboard</title>
+  <style>
+    @layer reset, base, components, utilities;
+
+    @layer reset {
+      *, *::before, *::after { box-sizing: border-box; }
+      * { margin: 0; }
+      body { -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; }
+      img, svg { display: block; max-inline-size: 100%; }
+      button { font: inherit; cursor: pointer; }
+      ul, ol { list-style: none; padding: 0; }
+    }
+
+    @layer base {
+      :root {
+        --space-xs: 0.25rem;
+        --space-sm: 0.5rem;
+        --space-md: 1rem;
+        --space-lg: 1.5rem;
+        --space-xl: 2rem;
+        --space-2xl: 3rem;
+
+        --font-system: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        --font-mono: ui-monospace, 'Cascadia Code', monospace;
+        --text-sm: 0.875rem;
+        --text-base: 1rem;
+        --text-lg: 1.25rem;
+        --text-xl: 1.5rem;
+        --text-2xl: 2rem;
+
+        --radius-sm: 0.375rem;
+        --radius-md: 0.75rem;
+        --radius-full: 50%;
+
+        --transition-fast: 150ms ease;
+        --transition-base: 250ms ease;
+
+        /* Dark theme (default) */
+        --color-bg: #0d1117;
+        --color-surface: rgba(22, 27, 34, 0.85);
+        --color-surface-raised: rgba(33, 38, 45, 0.9);
+        --color-border: rgba(255, 255, 255, 0.08);
+        --color-text: #e6edf3;
+        --color-text-muted: #8b949e;
+
+        --color-safe: #3fb950;
+        --color-safe-bg: rgba(63, 185, 80, 0.12);
+        --color-alert-rockets: #f85149;
+        --color-alert-hostile: #ff6e0b;
+        --color-alert-chem: #d29922;
+        --color-alert-other: #388bfd;
+        --color-alert-unknown: #8b949e;
+
+        --glass-blur: blur(12px);
+        --glass-border: 1px solid rgba(255, 255, 255, 0.1);
+      }
+
+      [data-theme="light"] {
+        --color-bg: #f6f8fa;
+        --color-surface: rgba(255, 255, 255, 0.85);
+        --color-surface-raised: rgba(246, 248, 250, 0.9);
+        --color-border: rgba(0, 0, 0, 0.1);
+        --color-text: #1f2328;
+        --color-text-muted: #656d76;
+        --glass-border: 1px solid rgba(0, 0, 0, 0.08);
+      }
+
+      body {
+        background: var(--color-bg);
+        color: var(--color-text);
+        font-family: var(--font-system);
+        font-size: var(--text-base);
+        line-height: 1.5;
+        min-block-size: 100dvh;
+      }
+
+      main {
+        max-inline-size: 52rem;
+        margin-inline: auto;
+        padding: var(--space-md);
+      }
+
+      @media (min-width: 48rem) {
+        main { padding: var(--space-xl); }
+      }
+    }
+
+    @layer components {
+      /* --- Header --- */
+      .site-header {
+        background: var(--color-surface);
+        backdrop-filter: var(--glass-blur);
+        border-block-end: var(--glass-border);
+        padding: var(--space-sm) var(--space-md);
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 10;
+      }
+
+      .site-header__inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        max-inline-size: 52rem;
+        margin-inline: auto;
+      }
+
+      .site-header__title {
+        font-size: var(--text-lg);
+        font-weight: 600;
+      }
+
+      .site-header__controls {
+        display: flex;
+        align-items: center;
+        gap: var(--space-sm);
+      }
+
+      /* --- Status badge --- */
+      .status-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-xs);
+        font-size: var(--text-sm);
+        padding: var(--space-xs) var(--space-sm);
+        border-radius: var(--radius-sm);
+        background: var(--color-safe-bg);
+        transition: background var(--transition-fast);
+      }
+
+      .status-badge__dot {
+        display: inline-block;
+        inline-size: 0.5rem;
+        block-size: 0.5rem;
+        border-radius: var(--radius-full);
+        background: var(--color-safe);
+        transition: background var(--transition-fast);
+      }
+
+      .status-badge[data-status="alert"] {
+        background: rgba(248, 81, 73, 0.12);
+      }
+
+      .status-badge[data-status="alert"] .status-badge__dot {
+        background: var(--color-alert-rockets);
+      }
+
+      /* --- Icon buttons (theme, sound) --- */
+      .icon-btn {
+        background: transparent;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-sm);
+        padding: var(--space-xs) var(--space-sm);
+        color: var(--color-text-muted);
+        font-size: var(--text-base);
+        line-height: 1;
+        transition: color var(--transition-fast), border-color var(--transition-fast);
+      }
+
+      .icon-btn:hover { color: var(--color-text); border-color: var(--color-text-muted); }
+      .icon-btn:focus-visible { outline: 2px solid var(--color-alert-other); outline-offset: 2px; }
+      .icon-btn[aria-pressed="false"] { opacity: 0.5; }
+
+      /* --- Alert panel --- */
+      .alert-panel {
+        margin-block-start: var(--space-lg);
+      }
+
+      .alert-panel__safe {
+        text-align: center;
+        padding: var(--space-2xl);
+        color: var(--color-safe);
+        font-size: var(--text-xl);
+        font-weight: 500;
+      }
+
+      [data-state="hidden"] { display: none !important; }
+
+      /* --- Alert card --- */
+      .alert-card {
+        --alert-accent: var(--color-alert-unknown);
+        background: var(--color-surface);
+        backdrop-filter: var(--glass-blur);
+        border: var(--glass-border);
+        border-block-start: 3px solid var(--alert-accent);
+        border-radius: var(--radius-md);
+        padding: var(--space-lg);
+      }
+
+      .alert-card--hidden { display: none; }
+
+      .alert-card[data-cat="1"] { --alert-accent: var(--color-alert-rockets); }
+      .alert-card[data-cat="6"],
+      .alert-card[data-cat="7"] { --alert-accent: var(--color-alert-hostile); }
+      .alert-card[data-cat="4"] { --alert-accent: var(--color-alert-chem); }
+      .alert-card[data-cat="2"],
+      .alert-card[data-cat="3"],
+      .alert-card[data-cat="5"],
+      .alert-card[data-cat="13"] { --alert-accent: var(--color-alert-other); }
+
+      @keyframes pulse-glow {
+        0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--alert-accent) 40%, transparent); }
+        50% { box-shadow: 0 0 12px 4px color-mix(in srgb, var(--alert-accent) 15%, transparent); }
+      }
+
+      .alert-card:not(.alert-card--hidden) {
+        animation: pulse-glow 2s ease infinite;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .alert-card:not(.alert-card--hidden) { animation: none; }
+      }
+
+      .alert-card__header {
+        display: flex;
+        align-items: baseline;
+        gap: var(--space-sm);
+        margin-block-end: var(--space-sm);
+      }
+
+      .alert-card__emoji { font-size: var(--text-2xl); }
+
+      .alert-card__category {
+        font-size: var(--text-xl);
+        font-weight: 600;
+        color: var(--alert-accent);
+      }
+
+      .alert-card__time {
+        margin-inline-start: auto;
+        font-size: var(--text-sm);
+        color: var(--color-text-muted);
+        font-family: var(--font-mono);
+      }
+
+      .alert-card__title {
+        font-size: var(--text-lg);
+        margin-block-end: var(--space-md);
+      }
+
+      .city-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-xs);
+        margin-block-end: var(--space-md);
+      }
+
+      .city-list__item {
+        background: var(--color-surface-raised);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-sm);
+        padding: var(--space-xs) var(--space-sm);
+        font-size: var(--text-sm);
+      }
+
+      .alert-card__footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: var(--text-sm);
+        color: var(--color-text-muted);
+      }
+
+      .alert-card__shelter {
+        font-weight: 600;
+        color: var(--alert-accent);
+      }
+
+      /* --- Connection bar --- */
+      .connection-bar {
+        display: flex;
+        align-items: center;
+        gap: var(--space-xs);
+        justify-content: center;
+        padding: var(--space-xs);
+        font-size: var(--text-sm);
+        color: var(--color-text-muted);
+      }
+
+      .connection-bar__dot {
+        display: inline-block;
+        inline-size: 0.375rem;
+        block-size: 0.375rem;
+        border-radius: var(--radius-full);
+        background: var(--color-text-muted);
+        transition: background var(--transition-fast);
+      }
+
+      .connection-bar[data-connection="live"] .connection-bar__dot { background: var(--color-safe); }
+      .connection-bar[data-connection="reconnecting"] .connection-bar__dot { background: var(--color-alert-chem); }
+      .connection-bar[data-connection="error"] .connection-bar__dot { background: var(--color-alert-rockets); }
+
+      /* --- History --- */
+      .history {
+        margin-block-start: var(--space-xl);
+      }
+
+      .history__heading {
+        font-size: var(--text-lg);
+        font-weight: 600;
+        margin-block-end: var(--space-md);
+      }
+
+      .history__loading {
+        text-align: center;
+        padding: var(--space-lg);
+        color: var(--color-text-muted);
+      }
+
+      .history__empty {
+        text-align: center;
+        padding: var(--space-lg);
+        color: var(--color-text-muted);
+      }
+
+      .history__list {
+        max-block-size: 70vh;
+        overflow-y: auto;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        background: var(--color-surface);
+      }
+
+      .history-item {
+        display: grid;
+        grid-template-columns: 2rem 1fr auto;
+        gap: var(--space-sm);
+        align-items: start;
+        padding: var(--space-sm) var(--space-md);
+        border-block-end: 1px solid var(--color-border);
+      }
+
+      .history-item:last-child { border-block-end: none; }
+
+      .history-item--new {
+        background: rgba(248, 81, 73, 0.06);
+      }
+
+      .history-item__emoji { font-size: var(--text-lg); }
+
+      .history-item__body {
+        display: flex;
+        flex-direction: column;
+        gap: 0.125rem;
+        min-inline-size: 0;
+      }
+
+      .history-item__title {
+        font-size: var(--text-sm);
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .history-item__city {
+        font-size: var(--text-sm);
+        color: var(--color-text-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .history-item__time {
+        font-size: var(--text-sm);
+        color: var(--color-text-muted);
+        white-space: nowrap;
+        font-family: var(--font-mono);
+      }
+
+      /* --- Area filter --- */
+      .area-filter {
+        margin-block-end: var(--space-md);
+      }
+
+      .area-filter__header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-block-end: var(--space-sm);
+      }
+
+      .area-filter__label {
+        font-size: var(--text-sm);
+        font-weight: 600;
+      }
+
+      .area-filter__actions {
+        display: flex;
+        gap: var(--space-xs);
+      }
+
+      .area-filter__btn {
+        background: transparent;
+        border: none;
+        color: var(--color-alert-other);
+        font-size: var(--text-sm);
+        padding: var(--space-xs);
+        cursor: pointer;
+        text-decoration: underline;
+      }
+
+      .area-filter__btn:hover { opacity: 0.8; }
+      .area-filter__btn:focus-visible { outline: 2px solid var(--color-alert-other); outline-offset: 2px; }
+
+      .area-filter__list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-xs);
+        max-block-size: 9rem;
+        overflow-y: auto;
+        padding: var(--space-sm);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        background: var(--color-surface);
+      }
+
+      .area-chip {
+        background: var(--color-surface-raised);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-sm);
+        padding: var(--space-xs) var(--space-sm);
+        font-size: var(--text-sm);
+        color: var(--color-text-muted);
+        cursor: pointer;
+        transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+        white-space: nowrap;
+      }
+
+      .area-chip:hover {
+        color: var(--color-text);
+        border-color: var(--color-text-muted);
+      }
+
+      .area-chip:focus-visible {
+        outline: 2px solid var(--color-alert-other);
+        outline-offset: 2px;
+      }
+
+      .area-chip[aria-pressed="true"] {
+        background: rgba(56, 139, 253, 0.15);
+        border-color: var(--color-alert-other);
+        color: var(--color-text);
+      }
+
+      /* --- Spinner --- */
+      @keyframes spin {
+        to { transform: rotate(360deg); }
+      }
+
+      .spinner {
+        display: inline-block;
+        inline-size: 1em;
+        block-size: 1em;
+        border: 2px solid var(--color-border);
+        border-block-start-color: var(--color-text-muted);
+        border-radius: var(--radius-full);
+        animation: spin 600ms linear infinite;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .spinner { animation: none; }
+      }
+    }
+
+    @layer utilities {
+      .visually-hidden {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a href="#main-content" class="visually-hidden">Skip to main content</a>
+
+  <header class="site-header" role="banner">
+    <div class="site-header__inner">
+      <h1 class="site-header__title">Alert Dashboard</h1>
+      <div class="site-header__controls">
+        <div class="status-badge" data-status="safe" role="status" aria-live="polite">
+          <span class="status-badge__dot" aria-hidden="true"></span>
+          <span class="status-badge__label">Safe</span>
+        </div>
+        <button
+          class="icon-btn"
+          data-action="toggle-sound"
+          type="button"
+          aria-label="Mute alert sound"
+          aria-pressed="true"
+        >&#x1f50a;</button>
+        <button
+          class="icon-btn"
+          data-action="toggle-theme"
+          type="button"
+          aria-label="Switch to light mode"
+        >&#x2600;</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <div class="connection-bar" data-connection="connecting" role="status" aria-live="polite">
+      <span class="connection-bar__dot" aria-hidden="true"></span>
+      <span data-field="connection-label">Connecting...</span>
+    </div>
+
+    <section class="area-filter" aria-label="Area filter">
+      <div class="area-filter__header">
+        <span class="area-filter__label" data-field="filter-label">Filter by area</span>
+        <div class="area-filter__actions">
+          <button class="area-filter__btn" data-action="select-all" type="button">All</button>
+        </div>
+      </div>
+      <div class="area-filter__list" data-list="areas" role="group" aria-label="Area selection"></div>
+    </section>
+
+    <section class="alert-panel" aria-label="Current alert status" aria-live="assertive" data-panel="current">
+      <div class="alert-panel__safe" data-state="visible">
+        <p>No active alerts</p>
+      </div>
+      <article class="alert-card alert-card--hidden" data-card="current" aria-hidden="true">
+        <header class="alert-card__header">
+          <span class="alert-card__emoji" data-field="emoji" aria-hidden="true"></span>
+          <h2 class="alert-card__category" data-field="category"></h2>
+          <time class="alert-card__time" data-field="time"></time>
+        </header>
+        <p class="alert-card__title" data-field="title"></p>
+        <section aria-label="Affected areas">
+          <ul class="city-list" data-field="cities"></ul>
+        </section>
+        <footer class="alert-card__footer">
+          <span class="alert-card__shelter" data-field="shelter"></span>
+          <span class="alert-card__regions" data-field="regions"></span>
+        </footer>
+      </article>
+    </section>
+
+    <section class="history" aria-label="Alert history">
+      <h2 class="history__heading">Recent alerts (24h)</h2>
+      <div class="history__loading" role="status">
+        <span class="spinner" aria-hidden="true"></span>
+        Loading history...
+      </div>
+      <ol class="history__list" data-list="history" aria-label="Alert history list"></ol>
+      <p class="history__empty" data-state="hidden">No alerts in the last 24 hours.</p>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // --- Helpers ---
+
+      function setText(el, text) {
+        if (el) el.textContent = text;
+      }
+
+      // --- Theme ---
+
+      function applyTheme(isLight) {
+        document.documentElement.dataset.theme = isLight ? 'light' : '';
+        const btn = document.querySelector('[data-action="toggle-theme"]');
+        if (!btn) return;
+        btn.textContent = isLight ? '\u263D' : '\u2600';
+        btn.setAttribute('aria-label', isLight ? 'Switch to dark mode' : 'Switch to light mode');
+      }
+
+      function initTheme() {
+        const saved = localStorage.getItem('theme');
+        if (saved) {
+          applyTheme(saved === 'light');
+        } else {
+          applyTheme(!window.matchMedia('(prefers-color-scheme: dark)').matches);
+        }
+      }
+
+      // --- Sound ---
+
+      let soundEnabled = localStorage.getItem('sound') !== 'off';
+      let audioCtx = null;
+
+      function initSoundBtn() {
+        const btn = document.querySelector('[data-action="toggle-sound"]');
+        if (!btn) return;
+        btn.setAttribute('aria-pressed', soundEnabled ? 'true' : 'false');
+        btn.textContent = soundEnabled ? '\uD83D\uDD0A' : '\uD83D\uDD07';
+        btn.setAttribute('aria-label', soundEnabled ? 'Mute alert sound' : 'Unmute alert sound');
+      }
+
+      function playAlertSound() {
+        if (!soundEnabled) return;
+        try {
+          if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+
+          osc.type = 'square';
+          const now = audioCtx.currentTime;
+
+          // Three-tone alert: high-low-high
+          osc.frequency.setValueAtTime(880, now);
+          osc.frequency.setValueAtTime(440, now + 0.15);
+          osc.frequency.setValueAtTime(880, now + 0.3);
+
+          gain.gain.setValueAtTime(0.15, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+
+          osc.start(now);
+          osc.stop(now + 0.5);
+        } catch {
+          // Web Audio not available
+        }
+      }
+
+      // --- Area filter ---
+
+      let selectedAreas = new Set();
+      let allAreas = [];
+
+      function loadSavedAreas() {
+        try {
+          const saved = localStorage.getItem('areas');
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (Array.isArray(parsed)) return new Set(parsed);
+          }
+        } catch { /* ignore */ }
+        return null;
+      }
+
+      function saveAreas() {
+        localStorage.setItem('areas', JSON.stringify([...selectedAreas]));
+        updateFilterLabel();
+        refilterHistory();
+      }
+
+      function refilterHistory() {
+        const items = document.querySelectorAll('[data-list="history"] .history-item');
+        for (const li of items) {
+          const region = li.dataset.region || '';
+          if (!isFilterActive() || selectedAreas.has(region)) {
+            delete li.dataset.state;
+          } else {
+            li.dataset.state = 'hidden';
+          }
+        }
+      }
+
+      function updateFilterLabel() {
+        const el = document.querySelector('[data-field="filter-label"]');
+        if (!el) return;
+        if (isFilterActive()) {
+          setText(el, [...selectedAreas].join(', '));
+        } else {
+          setText(el, 'Filter by area');
+        }
+      }
+
+      function isFilterActive() {
+        return selectedAreas.size > 0 && selectedAreas.size < allAreas.length;
+      }
+
+      function matchesFilter(cityOrRegionStr) {
+        if (!isFilterActive()) return true;
+        for (const area of selectedAreas) {
+          if (cityOrRegionStr.includes(area)) return true;
+        }
+        return false;
+      }
+
+      function matchesFilterAlert(data) {
+        if (!isFilterActive()) return true;
+        for (const region of data.regions) {
+          if (selectedAreas.has(region)) return true;
+        }
+        for (const city of data.cities) {
+          if (matchesFilter(city)) return true;
+        }
+        return false;
+      }
+
+      function renderAreaChips() {
+        const container = document.querySelector('[data-list="areas"]');
+        if (!container) return;
+        container.replaceChildren();
+        for (const area of allAreas) {
+          const btn = document.createElement('button');
+          btn.className = 'area-chip';
+          btn.type = 'button';
+          btn.textContent = area;
+          btn.dataset.area = area;
+          btn.setAttribute('aria-pressed', selectedAreas.has(area) ? 'true' : 'false');
+          container.appendChild(btn);
+        }
+        updateFilterLabel();
+        refilterHistory();
+      }
+
+      function setAllAreas(selected) {
+        if (selected) {
+          selectedAreas = new Set(allAreas);
+        } else {
+          selectedAreas.clear();
+        }
+        renderAreaChips();
+        saveAreas();
+      }
+
+      async function loadAreas() {
+        try {
+          const resp = await fetch('/api/areas');
+          if (!resp.ok) return;
+          allAreas = await resp.json();
+
+          const saved = loadSavedAreas();
+          if (saved) {
+            selectedAreas = new Set([...saved].filter(a => allAreas.includes(a)));
+          }
+          renderAreaChips();
+        } catch { /* ignore */ }
+      }
+
+      // --- Alert card ---
+
+      function renderCurrentAlert(data) {
+        const card = document.querySelector('[data-card="current"]');
+        const safePanel = document.querySelector('.alert-panel__safe');
+        const badge = document.querySelector('[data-status]');
+        if (!card) return;
+
+        card.dataset.cat = data.cat;
+
+        setText(card.querySelector('[data-field="emoji"]'), data.cat_emoji);
+        setText(card.querySelector('[data-field="category"]'), data.cat_name);
+        setText(card.querySelector('[data-field="title"]'), data.title);
+        setText(card.querySelector('[data-field="time"]'), data.timestamp);
+
+        const shelter = data.duration_min ? 'Shelter: ' + data.duration_min + ' min' : '';
+        setText(card.querySelector('[data-field="shelter"]'), shelter);
+        setText(card.querySelector('[data-field="regions"]'), data.regions.join(', '));
+
+        const cityList = card.querySelector('[data-field="cities"]');
+        if (cityList) {
+          cityList.replaceChildren();
+          for (const city of data.cities) {
+            const li = document.createElement('li');
+            li.className = 'city-list__item';
+            li.textContent = city;
+            cityList.appendChild(li);
+          }
+        }
+
+        card.classList.remove('alert-card--hidden');
+        card.setAttribute('aria-hidden', 'false');
+        if (safePanel) safePanel.dataset.state = 'hidden';
+
+        if (badge) {
+          badge.dataset.status = 'alert';
+          setText(badge.querySelector('.status-badge__label'), data.cat_emoji + ' ' + data.cat_name);
+        }
+
+        document.title = data.cat_emoji + ' ' + data.cat_name + ' - Alert Dashboard';
+      }
+
+      function clearCurrentAlert() {
+        const card = document.querySelector('[data-card="current"]');
+        const safePanel = document.querySelector('.alert-panel__safe');
+        const badge = document.querySelector('[data-status]');
+        if (!card) return;
+
+        card.classList.add('alert-card--hidden');
+        card.setAttribute('aria-hidden', 'true');
+        if (safePanel) safePanel.dataset.state = 'visible';
+
+        if (badge) {
+          badge.dataset.status = 'safe';
+          setText(badge.querySelector('.status-badge__label'), 'Safe');
+        }
+
+        document.title = 'Alert Dashboard';
+      }
+
+      // --- History ---
+
+      function buildHistoryItem(entry, isNew) {
+        const li = document.createElement('li');
+        li.className = 'history-item' + (isNew ? ' history-item--new' : '');
+        if (entry.region) li.dataset.region = entry.region;
+        if (entry.city) li.dataset.city = entry.city;
+
+        const emoji = document.createElement('span');
+        emoji.className = 'history-item__emoji';
+        emoji.setAttribute('aria-hidden', 'true');
+        emoji.textContent = entry.cat_emoji;
+
+        const body = document.createElement('div');
+        body.className = 'history-item__body';
+
+        const title = document.createElement('span');
+        title.className = 'history-item__title';
+        title.textContent = entry.title;
+
+        const city = document.createElement('span');
+        city.className = 'history-item__city';
+        city.textContent = entry.city;
+
+        body.appendChild(title);
+        body.appendChild(city);
+
+        const time = document.createElement('time');
+        time.className = 'history-item__time';
+        time.textContent = entry.alertDate;
+
+        li.appendChild(emoji);
+        li.appendChild(body);
+        li.appendChild(time);
+        return li;
+      }
+
+      async function loadHistory() {
+        const loading = document.querySelector('.history__loading');
+        const list = document.querySelector('[data-list="history"]');
+        const empty = document.querySelector('.history__empty');
+        if (!list) return;
+
+        try {
+          const resp = await fetch('/api/history');
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          const entries = await resp.json();
+
+          if (loading) loading.remove();
+
+          if (!entries.length) {
+            if (empty) empty.dataset.state = 'visible';
+            return;
+          }
+
+          list.replaceChildren();
+          for (const entry of entries) {
+            const li = buildHistoryItem(entry, false);
+            if (isFilterActive() && !selectedAreas.has(entry.region || '')) li.dataset.state = 'hidden';
+            list.appendChild(li);
+          }
+        } catch {
+          if (loading) {
+            loading.textContent = 'Failed to load history.';
+          }
+        }
+      }
+
+      function prependHistoryItems(data) {
+        const list = document.querySelector('[data-list="history"]');
+        const empty = document.querySelector('.history__empty');
+        if (!list) return;
+
+        for (const city of data.cities) {
+          // Find region from the city string (format: "CityName [Region]")
+          const regionMatch = city.match(/\[(.+)\]$/);
+          const region = regionMatch ? regionMatch[1] : '';
+          const entry = {
+            cat_emoji: data.cat_emoji,
+            title: data.title,
+            city: city,
+            region: region,
+            alertDate: data.timestamp,
+          };
+          const li = buildHistoryItem(entry, true);
+          if (isFilterActive() && !selectedAreas.has(region)) li.dataset.state = 'hidden';
+          list.insertBefore(li, list.firstChild);
+        }
+        if (empty) empty.dataset.state = 'hidden';
+      }
+
+      // --- Connection ---
+
+      function setConnectionStatus(status) {
+        const bar = document.querySelector('[data-connection]');
+        const label = document.querySelector('[data-field="connection-label"]');
+        if (!bar) return;
+        bar.dataset.connection = status;
+        const labels = {
+          connecting: 'Connecting...',
+          live: 'Live',
+          reconnecting: 'Reconnecting...',
+          error: 'Connection lost',
+        };
+        setText(label, labels[status] || status);
+      }
+
+      // --- SSE ---
+
+      function connectSSE() {
+        setConnectionStatus('connecting');
+        const source = new EventSource('/stream');
+
+        source.addEventListener('alert', (e) => {
+          const data = JSON.parse(e.data);
+          if (matchesFilterAlert(data)) {
+            renderCurrentAlert(data);
+            playAlertSound();
+          }
+          prependHistoryItems(data);
+          setConnectionStatus('live');
+        });
+
+        source.addEventListener('clear', () => {
+          clearCurrentAlert();
+          setConnectionStatus('live');
+        });
+
+        source.addEventListener('open', () => {
+          setConnectionStatus('live');
+        });
+
+        source.addEventListener('error', () => {
+          setConnectionStatus('reconnecting');
+        });
+      }
+
+      // --- Event delegation ---
+
+      document.addEventListener('click', (e) => {
+        const themeBtn = e.target.closest('[data-action="toggle-theme"]');
+        if (themeBtn) {
+          const isLight = document.documentElement.dataset.theme === 'light';
+          applyTheme(!isLight);
+          localStorage.setItem('theme', !isLight ? 'light' : 'dark');
+          return;
+        }
+
+        const areaChip = e.target.closest('[data-area]');
+        if (areaChip) {
+          const area = areaChip.dataset.area;
+          if (selectedAreas.has(area)) {
+            selectedAreas.delete(area);
+          } else {
+            selectedAreas.add(area);
+          }
+          areaChip.setAttribute('aria-pressed', selectedAreas.has(area) ? 'true' : 'false');
+          saveAreas();
+          return;
+        }
+
+        const selectAll = e.target.closest('[data-action="select-all"]');
+        if (selectAll) {
+          setAllAreas(false);
+          return;
+        }
+
+        const soundBtn = e.target.closest('[data-action="toggle-sound"]');
+        if (soundBtn) {
+          soundEnabled = !soundEnabled;
+          localStorage.setItem('sound', soundEnabled ? 'on' : 'off');
+          soundBtn.setAttribute('aria-pressed', soundEnabled ? 'true' : 'false');
+          soundBtn.textContent = soundEnabled ? '\uD83D\uDD0A' : '\uD83D\uDD07';
+          soundBtn.setAttribute('aria-label', soundEnabled ? 'Mute alert sound' : 'Unmute alert sound');
+          // Resume AudioContext on user gesture (browser autoplay policy)
+          if (soundEnabled && audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume();
+          }
+          return;
+        }
+      });
+
+      // --- Init ---
+
+      function init() {
+        initTheme();
+        initSoundBtn();
+        loadAreas();
+        loadHistory();
+        connectSSE();
+
+        fetch('/api/current')
+          .then(r => r.json())
+          .then(data => { if (data) renderCurrentAlert(data); })
+          .catch(() => {});
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+      } else {
+        init();
+      }
+    })();
+  </script>
+</body>
+</html>
