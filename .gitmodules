@@ -1,0 +1,3 @@
+[submodule "vendor/RedAlert"]
+	path = vendor/RedAlert
+	url = https://github.com/idodov/RedAlert.git
