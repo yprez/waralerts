@@ -275,13 +275,11 @@
         color: var(--alert-accent);
       }
 
-      /* --- Connection bar --- */
+      /* --- Connection indicator --- */
       .connection-bar {
-        display: flex;
+        display: inline-flex;
         align-items: center;
         gap: var(--space-xs);
-        justify-content: center;
-        padding: var(--space-xs);
         font-size: var(--text-sm);
         color: var(--color-text-muted);
       }
@@ -552,6 +550,10 @@
     <div class="site-header__inner">
       <h1 class="site-header__title">Alert Dashboard</h1>
       <div class="site-header__controls">
+        <div class="connection-bar" data-connection="connecting" role="status" aria-live="polite">
+          <span class="connection-bar__dot" aria-hidden="true"></span>
+          <span data-field="connection-label">Connecting...</span>
+        </div>
         <div class="status-badge" data-status="safe" role="status" aria-live="polite">
           <span class="status-badge__dot" aria-hidden="true"></span>
           <span class="status-badge__label">Safe</span>
@@ -574,10 +576,6 @@
   </header>
 
   <main id="main-content">
-    <div class="connection-bar" data-connection="connecting" role="status" aria-live="polite">
-      <span class="connection-bar__dot" aria-hidden="true"></span>
-      <span data-field="connection-label">Connecting...</span>
-    </div>
 
     <details class="filter-box" data-filter="area" open>
       <summary class="filter-box__summary">
