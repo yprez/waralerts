@@ -578,6 +578,35 @@
         if (el) el.textContent = text;
       }
 
+      const timeFmt = new Intl.DateTimeFormat('he-IL', {
+        timeZone: 'Asia/Jerusalem',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+
+      const dateFmt = new Intl.DateTimeFormat('he-IL', {
+        timeZone: 'Asia/Jerusalem',
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+
+      function formatTime(raw) {
+        if (!raw) return '';
+        // Handle "YYYY-MM-DD HH:MM:SS IST" format
+        const cleaned = raw.replace(' IST', '+02:00').replace(' ', 'T');
+        const d = new Date(cleaned);
+        if (isNaN(d)) return raw;
+        const now = new Date();
+        const diff = now - d;
+        if (diff < 60000) return 'just now';
+        if (diff < 3600000) return Math.floor(diff / 60000) + ' min ago';
+        // Same day: show time only
+        if (d.toDateString() === now.toDateString()) return timeFmt.format(d);
+        return dateFmt.format(d);
+      }
+
       // --- Theme ---
 
       function applyTheme(isLight) {
@@ -775,7 +804,7 @@
         setText(card.querySelector('[data-field="emoji"]'), data.cat_emoji);
         setText(card.querySelector('[data-field="category"]'), data.cat_name);
         setText(card.querySelector('[data-field="title"]'), data.title);
-        setText(card.querySelector('[data-field="time"]'), data.timestamp);
+        setText(card.querySelector('[data-field="time"]'), formatTime(data.received_at || data.timestamp));
 
         const shelter = data.duration_min ? 'Shelter: ' + data.duration_min + ' min' : '';
         setText(card.querySelector('[data-field="shelter"]'), shelter);
@@ -853,7 +882,7 @@
 
         const time = document.createElement('time');
         time.className = 'history-item__time';
-        time.textContent = entry.alertDate;
+        time.textContent = formatTime(entry.alertDate);
 
         li.appendChild(emoji);
         li.appendChild(body);
