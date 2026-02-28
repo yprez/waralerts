@@ -240,19 +240,31 @@ def _normalize_date(date_str: str) -> str:
 
 
 def _log_to_history_rows() -> list:
-    """Convert alert log entries to per-city history rows, deduped.
+    """Convert alert log entries to per-city history rows, deduped per wave.
 
     Multiple poller snapshots for the same wave produce duplicate
-    per-city entries.  Keep only the first occurrence of each city
-    (the earliest timestamp) to avoid flooding the history list.
+    per-city entries.  Dedup resets when consecutive entries are more
+    than 2 minutes apart so the same city can reappear in later waves.
     """
     with _alert_log_lock:
         log_copy = list(_alert_log)
 
     seen: set = set()
     rows: list = []
+    prev_time: Optional[datetime] = None
+
     for entry in log_copy:
         date = entry.get('received_at', entry.get('timestamp', ''))
+
+        # Reset dedup when there's a gap > 2 minutes (new wave)
+        try:
+            curr_time = datetime.fromisoformat(date)
+            if prev_time and (curr_time - prev_time) > timedelta(minutes=2):
+                seen.clear()
+            prev_time = curr_time
+        except (ValueError, TypeError):
+            pass
+
         base = {
             'alertDate': date,
             'cat': entry.get('cat', ''),
