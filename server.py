@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Web dashboard server for Pikud HaOref alert tracking."""
 import json
+import logging
 import queue
 import threading
 import time
@@ -25,10 +26,18 @@ from alerts import (
 
 LAMAS_PATH = Path(__file__).parent / 'data/cities.json'
 ALERT_LOG_PATH = Path(__file__).parent / 'alert_log.json'
+ALERT_ARCHIVE_PATH = Path(__file__).parent / 'alert_archive.jsonl'
 POLL_INTERVAL = 2.0
 KEEPALIVE_INTERVAL = 15
 ALERT_DISPLAY_MINUTES = 15
 TZ = ZoneInfo('Asia/Jerusalem')
+
+logging.basicConfig(
+    format='%(asctime)s %(levelname)s %(message)s',
+    datefmt='%H:%M:%S',
+    level=logging.INFO,
+)
+log = logging.getLogger('waralerts')
 
 app = Flask(__name__)
 app.config['TEMPLATES_AUTO_RELOAD'] = True
@@ -67,6 +76,13 @@ def _save_alert_log() -> None:
         _alert_log[:] = [a for a in _alert_log if a.get('received_at', '') > cutoff]
         with open(ALERT_LOG_PATH, 'w', encoding='utf-8') as f:
             json.dump(_alert_log, f, ensure_ascii=False)
+
+
+def _archive_alert(payload: dict) -> None:
+    """Append alert to permanent JSONL archive (never pruned)."""
+    line = json.dumps(payload, ensure_ascii=False)
+    with open(ALERT_ARCHIVE_PATH, 'a', encoding='utf-8') as f:
+        f.write(line + '\n')
 
 
 def _alert_within_minutes(minutes: int) -> bool:
@@ -162,7 +178,8 @@ def _poller() -> None:
     while True:
         try:
             alert = fetch_alert()
-        except requests.RequestException:
+        except requests.RequestException as exc:
+            log.warning('Poll failed: %s', exc)
             alert = None
 
         alert_id = str(alert.get('id', '')) if alert else None
@@ -173,14 +190,27 @@ def _poller() -> None:
                 _current_alert = alert
                 payload = _build_alert_payload(alert)
                 payload['received_at'] = _now_iso()
+                cities = payload.get('cities', [])
+                log.info(
+                    'NEW ALERT id=%s cat=%s (%s) — %d cities: %s',
+                    alert_id, payload.get('cat'), payload.get('cat_name'),
+                    len(cities), ', '.join(cities[:5])
+                    + (f' (+{len(cities) - 5} more)' if len(cities) > 5 else ''),
+                )
                 with _alert_log_lock:
                     _alert_log.append(payload)
                 _save_alert_log()
+                _archive_alert(payload)
                 _broadcast('alert', payload)
             elif not _alert_within_minutes(ALERT_DISPLAY_MINUTES):
                 _last_alert_id = alert_id
                 _current_alert = None
+                log.info('Alert cleared')
                 _broadcast('clear', {'timestamp': _now_il()})
+        elif alert:
+            log.debug('Duplicate alert id=%s', alert_id)
+        else:
+            log.debug('No active alert')
 
         time.sleep(POLL_INTERVAL)
 
@@ -359,17 +389,17 @@ def stream():
 if __name__ == '__main__':
     if LAMAS_PATH.exists():
         lamas.update(_load_lamas(str(LAMAS_PATH)))
-        print(f'Loaded {len(lamas)} cities from lamas data')
+        log.info('Loaded %d cities from lamas data', len(lamas))
 
     _alert_log.extend(_load_alert_log())
     if _alert_log:
-        print(f'Loaded {len(_alert_log)} alerts from log')
+        log.info('Loaded %d alerts from log', len(_alert_log))
         if _alert_within_minutes(ALERT_DISPLAY_MINUTES):
             last = _alert_log[-1]
             _last_alert_id = last.get('id')
             _current_alert = last
-            print(f'Restored active alert: {last.get("cat_name")} ({last.get("id")})')
+            log.info('Restored active alert: %s (%s)', last.get('cat_name'), last.get('id'))
 
     _start_poller()
-    print('Starting dashboard at http://localhost:5004')
+    log.info('Starting dashboard at http://localhost:5004')
     app.run(host='127.0.0.1', port=5004, debug=False, threaded=True)
