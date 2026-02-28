@@ -258,6 +258,11 @@
         font-size: var(--text-sm);
       }
 
+      .city-list__item--highlight {
+        background: rgba(56, 139, 253, 0.15);
+        border-color: var(--color-alert-other);
+      }
+
       .alert-card__footer {
         display: flex;
         justify-content: space-between;
@@ -364,6 +369,10 @@
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+      }
+
+      .history-item--highlight {
+        background: rgba(56, 139, 253, 0.06);
       }
 
       .history-item__time {
@@ -647,18 +656,32 @@
       function saveAreas() {
         localStorage.setItem('areas', JSON.stringify([...selectedAreas]));
         updateFilterLabel();
-        refilterHistory();
+        refilterAll();
       }
 
-      function refilterHistory() {
+      function refilterAll() {
+        // Re-filter current alert
+        if (_currentAlertData) {
+          if (matchesFilterAlert(_currentAlertData)) {
+            renderCurrentAlert(_currentAlertData);
+          } else {
+            const saved = _currentAlertData;
+            clearCurrentAlert();
+            _currentAlertData = saved;
+          }
+        }
+
+        // Re-filter and re-highlight history
         const items = document.querySelectorAll('[data-list="history"] .history-item');
         for (const li of items) {
           const region = li.dataset.region || '';
-          if (!isFilterActive() || selectedAreas.has(region)) {
+          const matches = selectedAreas.has(region);
+          if (!isFilterActive() || matches) {
             delete li.dataset.state;
           } else {
             li.dataset.state = 'hidden';
           }
+          li.classList.toggle('history-item--highlight', isFilterActive() && matches);
         }
       }
 
@@ -709,7 +732,7 @@
           container.appendChild(btn);
         }
         updateFilterLabel();
-        refilterHistory();
+        refilterAll();
       }
 
       function setAllAreas(selected) {
@@ -738,7 +761,10 @@
 
       // --- Alert card ---
 
+      let _currentAlertData = null;
+
       function renderCurrentAlert(data) {
+        _currentAlertData = data;
         const card = document.querySelector('[data-card="current"]');
         const safePanel = document.querySelector('.alert-panel__safe');
         const badge = document.querySelector('[data-status]');
@@ -760,7 +786,7 @@
           cityList.replaceChildren();
           for (const city of data.cities) {
             const li = document.createElement('li');
-            li.className = 'city-list__item';
+            li.className = 'city-list__item' + (isFilterActive() && matchesFilter(city) ? ' city-list__item--highlight' : '');
             li.textContent = city;
             cityList.appendChild(li);
           }
@@ -779,6 +805,7 @@
       }
 
       function clearCurrentAlert() {
+        _currentAlertData = null;
         const card = document.querySelector('[data-card="current"]');
         const safePanel = document.querySelector('.alert-panel__safe');
         const badge = document.querySelector('[data-status]');
@@ -800,7 +827,8 @@
 
       function buildHistoryItem(entry, isNew) {
         const li = document.createElement('li');
-        li.className = 'history-item' + (isNew ? ' history-item--new' : '');
+        const highlight = isFilterActive() && selectedAreas.has(entry.region || '');
+        li.className = 'history-item' + (isNew ? ' history-item--new' : '') + (highlight ? ' history-item--highlight' : '');
         if (entry.region) li.dataset.region = entry.region;
         if (entry.city) li.dataset.city = entry.city;
 
@@ -929,7 +957,12 @@
         });
 
         source.addEventListener('error', () => {
-          setConnectionStatus('reconnecting');
+          if (source.readyState === EventSource.CLOSED) {
+            setConnectionStatus('error');
+            setTimeout(connectSSE, 5000);
+          } else {
+            setConnectionStatus('reconnecting');
+          }
         });
       }
 
@@ -980,16 +1013,18 @@
 
       // --- Init ---
 
-      function init() {
+      async function init() {
         initTheme();
         initSoundBtn();
-        loadAreas();
+        await loadAreas();
         loadHistory();
         connectSSE();
 
         fetch('/api/current')
           .then(r => r.json())
-          .then(data => { if (data) renderCurrentAlert(data); })
+          .then(data => {
+            if (data && matchesFilterAlert(data)) renderCurrentAlert(data);
+          })
           .catch(() => {});
       }
 

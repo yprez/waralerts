@@ -37,6 +37,7 @@ CATEGORIES = {
     5:  ('Tsunami',                '🌊'),
     6:  ('Hostile aircraft',       '🛩️'),
     7:  ('Hostile infiltration',   '💀'),
+    10: ('Leave shelter',          '✅'),
     13: ('Pre-alert update',       '👹'),
 }
 
