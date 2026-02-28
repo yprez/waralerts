@@ -381,28 +381,50 @@
         font-family: var(--font-mono);
       }
 
-      /* --- Area filter --- */
-      .area-filter {
-        margin-block-end: var(--space-md);
+      /* --- Filter collapsible --- */
+      .filter-box {
+        margin-block-end: var(--space-sm);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        background: var(--color-surface);
       }
 
-      .area-filter__header {
+      .filter-box__summary {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        margin-block-end: var(--space-sm);
-      }
-
-      .area-filter__label {
+        padding: var(--space-sm) var(--space-md);
+        cursor: pointer;
         font-size: var(--text-sm);
         font-weight: 600;
+        list-style: none;
+        user-select: none;
       }
 
-      .area-filter__actions {
+      .filter-box__summary::-webkit-details-marker { display: none; }
+
+      .filter-box__summary::before {
+        content: '\25b6';
+        font-size: 0.625rem;
+        margin-inline-end: var(--space-sm);
+        transition: transform var(--transition-fast);
+      }
+
+      .filter-box[open] > .filter-box__summary::before {
+        transform: rotate(90deg);
+      }
+
+      .filter-box__body {
+        padding: 0 var(--space-md) var(--space-md);
+      }
+
+      .filter-box__actions {
         display: flex;
-        gap: var(--space-xs);
+        justify-content: flex-end;
+        margin-block-end: var(--space-xs);
       }
 
+      /* --- Area filter --- */
       .area-filter__btn {
         background: transparent;
         border: none;
@@ -422,10 +444,6 @@
         gap: var(--space-xs);
         max-block-size: 9rem;
         overflow-y: auto;
-        padding: var(--space-sm);
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-md);
-        background: var(--color-surface);
       }
 
       .area-chip {
@@ -457,22 +475,6 @@
       }
 
       /* --- City filter --- */
-      .city-filter {
-        margin-block-end: var(--space-md);
-      }
-
-      .city-filter__header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        margin-block-end: var(--space-sm);
-      }
-
-      .city-filter__label {
-        font-size: var(--text-sm);
-        font-weight: 600;
-      }
-
       .city-filter__search {
         inline-size: 100%;
         padding: var(--space-xs) var(--space-sm);
@@ -500,10 +502,6 @@
         gap: var(--space-xs);
         max-block-size: 12rem;
         overflow-y: auto;
-        padding: var(--space-sm);
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-md);
-        background: var(--color-surface);
       }
 
       .city-filter__empty {
@@ -581,26 +579,30 @@
       <span data-field="connection-label">Connecting...</span>
     </div>
 
-    <section class="area-filter" aria-label="Area filter">
-      <div class="area-filter__header">
-        <span class="area-filter__label" data-field="filter-label">Filter by area</span>
-        <div class="area-filter__actions">
-          <button class="area-filter__btn" data-action="select-all" type="button">All</button>
+    <details class="filter-box" data-filter="area" open>
+      <summary class="filter-box__summary">
+        <span data-field="filter-label">Filter by area</span>
+      </summary>
+      <div class="filter-box__body">
+        <div class="filter-box__actions">
+          <button class="area-filter__btn" data-action="select-all" type="button">Clear</button>
         </div>
+        <div class="area-filter__list" data-list="areas" role="group" aria-label="Area selection"></div>
       </div>
-      <div class="area-filter__list" data-list="areas" role="group" aria-label="Area selection"></div>
-    </section>
+    </details>
 
-    <section class="city-filter" aria-label="City filter" data-state="hidden">
-      <div class="city-filter__header">
-        <span class="city-filter__label" data-field="city-filter-label">Filter by city</span>
-        <div>
+    <details class="filter-box" data-filter="city" data-state="hidden" open>
+      <summary class="filter-box__summary">
+        <span data-field="city-filter-label">Filter by city</span>
+      </summary>
+      <div class="filter-box__body">
+        <div class="filter-box__actions">
           <button class="area-filter__btn" data-action="clear-cities" type="button">Clear</button>
         </div>
+        <input class="city-filter__search" data-field="city-search" type="text" placeholder="Search cities..." aria-label="Search cities">
+        <div class="city-filter__list" data-list="cities" role="group" aria-label="City selection"></div>
       </div>
-      <input class="city-filter__search" data-field="city-search" type="text" placeholder="Search cities..." aria-label="Search cities">
-      <div class="city-filter__list" data-list="cities" role="group" aria-label="City selection"></div>
-    </section>
+    </details>
 
     <section class="alert-panel" aria-label="Current alert status" aria-live="assertive" data-panel="current">
       <div class="alert-panel__safe" data-state="visible">
@@ -943,7 +945,7 @@
 
       function renderCityChips() {
         const container = document.querySelector('[data-list="cities"]');
-        const section = document.querySelector('.city-filter');
+        const section = document.querySelector('[data-filter="city"]');
         if (!container || !section) return;
 
         if (!Object.keys(cityData).length) {
